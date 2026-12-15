@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frame Game</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d0b0a;--panel:#1a1614;--ink:#f3ece4;--dim:#a89d92;--acc:#e8b23a;--good:#4cc38a;--bad:#e5534b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;min-height:100vh}
+button,input,select{font:inherit}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;max-width:1100px;margin:0 auto;padding:16px}
+h1{font:400 40px/1 "Bebas Neue",Impact,sans-serif;letter-spacing:1px;margin:0;color:var(--acc)}
+.stats{display:flex;gap:18px;flex-wrap:wrap}
+.stat{text-align:center}.stat b{display:block;font:400 28px/1 "Bebas Neue",Impact,sans-serif}.stat span{font-size:13px;color:var(--dim)}
+main{max-width:1100px;margin:0 auto;padding:0 16px 24px}
+.screen{position:relative;aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden;box-shadow:0 20px 60px #000a}
+.screen img:not([src]){visibility:hidden}
+.screen img{width:100%;height:100%;object-fit:cover;display:block;transition:filter .5s,transform .5s}
+.screen img.zoom{transform:scale(1.9)}
+.screen img.blur{filter:blur(14px)}
+.screen .msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--dim)}
+.reveal{position:absolute;left:0;right:0;bottom:0;padding:20px;background:linear-gradient(transparent,#000d);display:none;gap:16px;align-items:flex-end}
+.reveal.on{display:flex}
+.reveal img{width:70px;aspect-ratio:2/3;height:auto;border-radius:6px;object-fit:cover;flex:none}
+.reveal h2{margin:0;font:400 34px/1.05 "Bebas Neue",Impact,sans-serif}
+.reveal p{margin:2px 0 0;color:#ddd;font-size:14px}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.opts button{min-height:56px;padding:10px 14px;border-radius:8px;border:2px solid #3a322c;background:var(--panel);color:var(--ink);font-weight:600;text-align:left;cursor:pointer}
+.opts button:hover:not(:disabled){border-color:var(--acc)}
+.opts button.right{border-color:var(--good);background:#16352a}
+.opts button.wrong{border-color:var(--bad);background:#3a1a18}
+.opts button:disabled{cursor:default}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.btn{min-height:44px;padding:8px 18px;border-radius:8px;border:0;background:var(--acc);color:#1a1208;font-weight:700;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid #3a322c}
+.btn:disabled{opacity:.4;cursor:default}
+.hint{color:var(--dim);font-size:14px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+dialog{background:var(--panel);color:var(--ink);border:1px solid #3a322c;border-radius:12px;max-width:520px;width:calc(100% - 32px);padding:24px}
+dialog::backdrop{background:#000b}
+dialog h2{margin:0 0 8px;font:400 32px/1 "Bebas Neue",Impact,sans-serif;color:var(--acc)}
+label{display:block;margin:14px 0 4px;font-weight:600;font-size:14px}
+input,select{width:100%;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid #3a322c;background:#0d0b0a;color:var(--ink);font-size:16px}
+a{color:var(--acc)}
+.err{color:var(--bad);font-size:14px;min-height:1.4em}
+footer{max-width:1100px;margin:0 auto;padding:8px 16px 32px;color:var(--dim);font-size:13px}
+@media(max-width:560px){.opts{grid-template-columns:minmax(0,1fr)}h1{font-size:32px}}
+@media(prefers-reduced-motion:reduce){.screen img{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Frame Game</h1>
+  <div class="stats">
+    <div class="stat"><b id="sRound">0/10</b><span>Round</span></div>
+    <div class="stat"><b id="sScore">0</b><span>Score</span></div>
+    <div class="stat"><b id="sStreak">0</b><span>Streak</span></div>
+    <div class="stat"><b id="sBest">0</b><span>Best</span></div>
+  </div>
+</header>
+<main>
+  <div class="screen">
+    <img id="still" alt="">
+    <div class="msg" id="msg">Add your TMDB key to start.</div>
+    <div class="reveal" id="reveal"><img id="poster" alt=""><div><h2 id="rTitle"></h2><p id="rMeta"></p></div></div>
+  </div>
+  <div class="opts" id="opts"></div>
+  <div class="bar">
+    <button class="btn" id="next" disabled>Next frame</button>
+    <button class="btn ghost" id="hintBtn" disabled>Hint: release year (−1)</button>
+    <span class="hint" id="hint"></span>
+    <span style="flex:1"></span>
+    <button class="btn ghost" id="settingsBtn">Settings</button>
+  </div>
+</main>
+<footer>
+  Stills, posters and movie data come from <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.
+</footer>
+
+<dialog id="settings">
+  <form method="dialog" id="setForm">
+    <h2>Settings</h2>
+    <p class="hint">Paste your TMDB API key (v3) or API Read Access Token. You can get one free at <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org/settings/api</a>. It is saved only in this browser.</p>
+    <label for="key">TMDB key or token</label>
+    <input id="key" autocomplete="off" spellcheck="false">
+    <label for="diff">Difficulty</label>
+    <select id="diff">
+      <option value="easy">Easy: blockbusters everyone has seen</option>
+      <option value="medium" selected>Medium: popular hits</option>
+      <option value="hard">Hard: well known, not huge</option>
+    </select>
+    <label for="mode">Frame style</label>
+    <select id="mode">
+      <option value="full">Full frame</option>
+      <option value="zoom">Zoomed in (+2 bonus, zooms out on answer)</option>
+      <option value="blur">Blurred (+2 bonus, sharpens on answer)</option>
+    </select>
+    <label for="era">Era</label>
+    <select id="era">
+      <option value="">Any year</option>
+      <option value="1970-1989">1970 to 1989</option>
+      <option value="1990-2009">1990 to 2009</option>
+      <option value="2010-2026">2010 onward</option>
+    </select>
+    <p class="err" id="err"></p>
+    <div class="bar"><button class="btn" id="save" value="save">Save and start new game</button></div>
+  </form>
+</dialog>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const IMG = 'https://image.tmdb.org/t/p/';
+const ROUNDS = 10;
+const store = {
+  get(k, d){ try { const v = localStorage.getItem('fg_'+k); return v === null ? d : v; } catch { return d; } },
+  set(k, v){ try { localStorage.setItem('fg_'+k, v); } catch {} }
+};
+const DIFF = { easy:{votes:8000,pages:10}, medium:{votes:3000,pages:25}, hard:{votes:800,pages:40} };
+
+let pool = [], used = new Set(), game = null, cur = null, nextRound = null;
+
+// Plain strings only: some in-app previews wrap fetch and cannot pass URL or Headers objects.
+function get(url, headers){
+  return new Promise((ok, fail) => {
+    const x = new XMLHttpRequest();
+    x.open('GET', url);
+    for (const k in headers) x.setRequestHeader(k, headers[k]);
+    x.onload = () => ok({ status: x.status, text: x.responseText });
+    x.onerror = () => fail(new Error('Could not reach TMDB. Check your connection.'));
+    x.send();
+  });
+}
+async function tmdb(path, params = {}){
+  const key = store.get('key','').trim();
+  const q = [];
+  const headers = {};
+  if (key.startsWith('eyJ')) headers.Authorization = 'Bearer ' + key;
+  else q.push('api_key=' + encodeURIComponent(key));
+  for (const k in params) q.push(encodeURIComponent(k) + '=' + encodeURIComponent(String(params[k])));
+  const url = 'https://api.themoviedb.org/3' + path + (q.length ? '?' + q.join('&') : '');
+  let r;
+  try {
+    const f = await fetch(url, Object.keys(headers).length ? { headers } : undefined);
+    r = { status: f.status, text: await f.text() };
+  } catch (e) {
+    r = await get(url, headers);
+  }
+  if (r.status === 401) throw new Error('TMDB rejected that key. Check it in Settings.');
+  if (r.status < 200 || r.status >= 300) throw new Error('TMDB error ' + r.status);
+  return JSON.parse(r.text);
+}
+
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const year = m => (m.release_date || '').slice(0,4);
+
+async function buildPool(){
+  const d = DIFF[store.get('diff','medium')];
+  const era = store.get('era','');
+  const params = { sort_by:'vote_count.desc', 'vote_count.gte': d.votes, include_adult:'false', language:'en-US' };
+  if (era) { const [a,b] = era.split('-'); params['primary_release_date.gte'] = a+'-01-01'; params['primary_release_date.lte'] = b+'-12-31'; }
+  const first = await tmdb('/discover/movie', { ...params, page:1 });
+  const maxPage = Math.min(first.total_pages, d.pages);
+  const pages = shuffle([...Array(maxPage).keys()].map(i => i + 1)).slice(0, 5);
+  const res = await Promise.all(pages.map(p => p === 1 ? first : tmdb('/discover/movie', { ...params, page:p })));
+  const seen = new Set();
+  pool = res.flatMap(r => r.results).filter(m => m.backdrop_path && !seen.has(m.id) && seen.add(m.id));
+  if (pool.length < 8) throw new Error('Not enough movies for those settings. Try another era or difficulty.');
+}
+
+async function makeRound(){
+  const left = pool.filter(m => !used.has(m.id));
+  if (left.length < 4) { used.clear(); return makeRound(); }
+  const answer = left[Math.floor(Math.random() * left.length)];
+  used.add(answer.id);
+  const imgs = await tmdb('/movie/' + answer.id + '/images');
+  // Prefer textless backdrops (no title text burned in), then any backdrop.
+  let shots = imgs.backdrops.filter(b => b.iso_639_1 === null);
+  if (!shots.length) shots = imgs.backdrops;
+  const shot = shots.length ? shots[Math.floor(Math.random() * shots.length)].file_path : answer.backdrop_path;
+  const decoys = shuffle(pool.filter(m => m.id !== answer.id)).slice(0, 3);
+  const src = IMG + 'w1280' + shot;
+  await new Promise(ok => { const i = new Image(); i.onload = i.onerror = ok; i.src = src; });
+  return { answer, src, options: shuffle([answer, ...decoys]) };
+}
+
+function render(){
+  $('sRound').textContent = (game ? game.round : 0) + '/' + ROUNDS;
+  $('sScore').textContent = game ? game.score : 0;
+  $('sStreak').textContent = game ? game.streak : 0;
+  $('sBest').textContent = store.get('best','0');
+}
+
+function showMsg(t){ const m = $('msg'); m.textContent = t; m.style.display = t ? 'grid' : 'none'; }
+
+async function newGame(){
+  game = { round:0, score:0, streak:0 };
+  used.clear(); nextRound = null; render();
+  $('opts').innerHTML = ''; $('reveal').classList.remove('on'); $('still').removeAttribute('src');
+  showMsg('Loading movies…');
+  try { await buildPool(); await playNext(); }
+  catch (e) { showMsg(e.message); }
+}
+
+async function playNext(){
+  if (game.round >= ROUNDS) return finish();
+  $('next').disabled = true; $('hintBtn').disabled = true; $('hint').textContent = '';
+  $('reveal').classList.remove('on');
+  try {
+    cur = nextRound ? await nextRound : await makeRound();
+  } catch (e) { showMsg(e.message); return; }
+  nextRound = null;
+  game.round++; cur.hinted = false; cur.done = false;
+  const img = $('still'), mode = store.get('mode','full');
+  img.className = mode === 'full' ? '' : mode;
+  img.src = cur.src; showMsg('');
+  $('opts').innerHTML = cur.options.map((m,i) => '<button data-i="'+i+'"></button>').join('');
+  [...$('opts').children].forEach((b,i) => b.textContent = cur.options[i].title);
+  $('hintBtn').disabled = false;
+  render();
+  if (game.round < ROUNDS) nextRound = makeRound().catch(() => null).then(r => r || makeRound());
+}
+
+function answer(i){
+  if (!cur || cur.done) return;
+  cur.done = true;
+  const pick = cur.options[i], ok = pick.id === cur.answer.id;
+  [...$('opts').children].forEach((b,j) => {
+    b.disabled = true;
+    if (cur.options[j].id === cur.answer.id) b.classList.add('right');
+    else if (j === i) b.classList.add('wrong');
+  });
+  if (ok) {
+    let pts = 3 + (store.get('mode','full') !== 'full' ? 2 : 0) - (cur.hinted ? 1 : 0);
+    game.streak++; if (game.streak >= 3) pts++;
+    game.score += pts;
+    $('hint').textContent = '+' + pts + (game.streak >= 3 ? ' (streak bonus)' : '');
+  } else { game.streak = 0; $('hint').textContent = 'Not quite.'; }
+  $('still').className = '';
+  const a = cur.answer;
+  $('poster').src = a.poster_path ? IMG + 'w185' + a.poster_path : '';
+  $('poster').style.display = a.poster_path ? '' : 'none';
+  $('rTitle').textContent = a.title;
+  $('rMeta').textContent = year(a) + ' · rated ' + a.vote_average.toFixed(1) + '/10';
+  $('reveal').classList.add('on');
+  $('hintBtn').disabled = true;
+  $('next').disabled = false;
+  $('next').textContent = game.round >= ROUNDS ? 'See final score' : 'Next frame';
+  render();
+  $('next').focus();
+}
+
+function finish(){
+  const best = Math.max(+store.get('best','0'), game.score);
+  store.set('best', best);
+  render();
+  $('opts').innerHTML = '';
+  $('reveal').classList.remove('on');
+  $('still').removeAttribute('src');
+  showMsg('Final score: ' + game.score + '. Best: ' + best + '.');
+  $('next').textContent = 'Play again'; $('next').disabled = false;
+  game.over = true;
+}
+
+$('opts').addEventListener('click', e => { const b = e.target.closest('button'); if (b) answer(+b.dataset.i); });
+$('next').addEventListener('click', () => game && game.over ? newGame() : playNext());
+$('hintBtn').addEventListener('click', () => {
+  if (!cur || cur.done) return;
+  cur.hinted = true; $('hintBtn').disabled = true;
+  $('hint').textContent = 'Released in ' + year(cur.answer) + '.';
+});
+document.addEventListener('keydown', e => {
+  if ($('settings').open) return;
+  if (/^[1-4]$/.test(e.key)) answer(+e.key - 1);
+  else if (e.key === 'Enter' && !$('next').disabled && document.activeElement !== $('next')) $('next').click();
+});
+
+function openSettings(){
+  $('key').value = store.get('key','');
+  $('diff').value = store.get('diff','medium');
+  $('mode').value = store.get('mode','full');
+  $('era').value = store.get('era','');
+  $('err').textContent = '';
+  $('settings').showModal();
+}
+$('settingsBtn').addEventListener('click', openSettings);
+$('setForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const k = $('key').value.trim();
+  if (!k) { $('err').textContent = 'Paste a key to play.'; return; }
+  store.set('key', k); store.set('diff', $('diff').value); store.set('mode', $('mode').value); store.set('era', $('era').value);
+  $('err').textContent = 'Checking key…';
+  try { await tmdb('/configuration'); } catch (err) { $('err').textContent = err.message; return; }
+  $('settings').close();
+  newGame();
+});
+
+render();
+if (store.get('key','')) newGame(); else openSettings();
+}
+</script>
+</body>
+</html>
