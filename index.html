@@ -71,6 +71,7 @@ footer{max-width:1100px;margin:0 auto;padding:8px 16px 32px;color:var(--dim);fon
   <div class="bar">
     <button class="btn" id="next" disabled>Next frame</button>
     <button class="btn ghost" id="hintBtn" disabled>Hint: release year (−1)</button>
+    <button class="btn ghost" id="promoBtn" disabled>Not a real still</button>
     <span class="hint" id="hint"></span>
     <span style="flex:1"></span>
     <button class="btn ghost" id="settingsBtn">Settings</button>
@@ -154,6 +155,9 @@ async function tmdb(path, params = {}){
   return JSON.parse(r.text);
 }
 
+function getBanned(){ try { return new Set(JSON.parse(store.get('banned','[]'))); } catch { return new Set(); } }
+function ban(path){ const b = getBanned(); b.add(path); store.set('banned', JSON.stringify([...b].slice(-2000))); }
+
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const year = m => (m.release_date || '').slice(0,4);
 
@@ -171,20 +175,27 @@ async function buildPool(){
   if (pool.length < 8) throw new Error('Not enough movies for those settings. Try another era or difficulty.');
 }
 
-async function makeRound(){
+async function makeRound(tries = 0){
   const left = pool.filter(m => !used.has(m.id));
-  if (left.length < 4) { used.clear(); return makeRound(); }
+  if (left.length < 4) { used.clear(); return makeRound(tries); }
   const answer = left[Math.floor(Math.random() * left.length)];
   used.add(answer.id);
   const imgs = await tmdb('/movie/' + answer.id + '/images');
-  // Prefer textless backdrops (no title text burned in), then any backdrop.
-  let shots = imgs.backdrops.filter(b => b.iso_639_1 === null);
-  if (!shots.length) shots = imgs.backdrops;
+  // TMDB has no "still" type: backdrops mix real frames with key art and promo photos.
+  // Key art is usually the movie's main backdrop and the most-voted ones, so skip those,
+  // keep textless images only, and drop anything the player flagged as not a real still.
+  const banned = getBanned();
+  let shots = imgs.backdrops
+    .filter(b => b.iso_639_1 === null && b.file_path !== answer.backdrop_path && !banned.has(b.file_path))
+    .sort((a, b) => b.vote_count - a.vote_count || b.vote_average - a.vote_average);
+  if (shots.length >= 6) shots = shots.slice(3);
+  if (shots.length < 2) { if (++tries < 8) return makeRound(tries); }
+  if (!shots.length && tries < 20) return makeRound(tries + 1);
   const shot = shots.length ? shots[Math.floor(Math.random() * shots.length)].file_path : answer.backdrop_path;
   const decoys = shuffle(pool.filter(m => m.id !== answer.id)).slice(0, 3);
   const src = IMG + 'w1280' + shot;
   await new Promise(ok => { const i = new Image(); i.onload = i.onerror = ok; i.src = src; });
-  return { answer, src, options: shuffle([answer, ...decoys]) };
+  return { answer, shot, src, options: shuffle([answer, ...decoys]) };
 }
 
 function render(){
@@ -207,7 +218,7 @@ async function newGame(){
 
 async function playNext(){
   if (game.round >= ROUNDS) return finish();
-  $('next').disabled = true; $('hintBtn').disabled = true; $('hint').textContent = '';
+  $('next').disabled = true; $('hintBtn').disabled = true; $('promoBtn').disabled = true; $('hint').textContent = '';
   $('reveal').classList.remove('on');
   try {
     cur = nextRound ? await nextRound : await makeRound();
@@ -219,7 +230,7 @@ async function playNext(){
   img.src = cur.src; showMsg('');
   $('opts').innerHTML = cur.options.map((m,i) => '<button data-i="'+i+'"></button>').join('');
   [...$('opts').children].forEach((b,i) => b.textContent = cur.options[i].title);
-  $('hintBtn').disabled = false;
+  $('hintBtn').disabled = false; $('promoBtn').disabled = false;
   render();
   if (game.round < ROUNDS) nextRound = makeRound().catch(() => null).then(r => r || makeRound());
 }
@@ -246,7 +257,7 @@ function answer(i){
   $('rTitle').textContent = a.title;
   $('rMeta').textContent = year(a) + ' · rated ' + a.vote_average.toFixed(1) + '/10';
   $('reveal').classList.add('on');
-  $('hintBtn').disabled = true;
+  $('hintBtn').disabled = true; $('promoBtn').disabled = true;
   $('next').disabled = false;
   $('next').textContent = game.round >= ROUNDS ? 'See final score' : 'Next frame';
   render();
@@ -267,6 +278,14 @@ function finish(){
 
 $('opts').addEventListener('click', e => { const b = e.target.closest('button'); if (b) answer(+b.dataset.i); });
 $('next').addEventListener('click', () => game && game.over ? newGame() : playNext());
+$('promoBtn').addEventListener('click', async () => {
+  if (!cur || cur.done) return;
+  // Flag the image so it never shows again, and replace this frame without using up a round.
+  ban(cur.shot); used.delete(cur.answer.id);
+  game.round--; nextRound = null;
+  $('promoBtn').disabled = true; $('hint').textContent = 'Thanks, swapping in another frame…';
+  await playNext();
+});
 $('hintBtn').addEventListener('click', () => {
   if (!cur || cur.done) return;
   cur.hinted = true; $('hintBtn').disabled = true;
